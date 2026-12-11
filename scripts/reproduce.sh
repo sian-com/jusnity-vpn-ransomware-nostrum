@@ -32,6 +32,12 @@ if ! [[ "$pre_events" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+init_state="$(docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d lab_office -t -A -c "SELECT (SELECT count(*) FROM lab_files WHERE content NOT LIKE 'LAB-ENCRYPTED::%') || ':' || (SELECT count(*) FROM lab_backups);")"
+if [[ "${init_state}" != "6:6" ]]; then
+  echo "ERROR: database is not in initial state (unencrypted_files:backups=${init_state}). Run 'docker compose down -v && docker compose up -d --build' before re-running." >&2
+  exit 1
+fi
+
 python3 - <<'PY'
 import json, os, sys, urllib.error, urllib.request
 
