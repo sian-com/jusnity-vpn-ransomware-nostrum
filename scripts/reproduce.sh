@@ -13,16 +13,18 @@ echo "=== [0] Waiting for service readiness (${BASE_URL}/ready) ==="
 ready_ok=0
 for _ in $(seq 1 30); do
   resp="$(curl -fsS -m 2 "${BASE_URL}/ready" 2>/dev/null || true)"
-  if printf '%s' "$resp" | python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("service")=="jusnity-remote-access-lab" and d.get("variant")=="vulnerable-main" and d.get("files_seeded")==6 else 1)' 2>/dev/null; then
+  if printf '%s' "$resp" | python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("service")=="jusnity-remote-access-lab" and d.get("files_seeded")==6 else 1)' 2>/dev/null; then
     ready_ok=1
     break
   fi
   sleep 1
 done
 if [[ "$ready_ok" -ne 1 ]]; then
-  echo "ERROR: jusnity-remote-access-lab (vulnerable-main) did not become ready on ${BASE_URL}" >&2
+  echo "ERROR: jusnity-remote-access-lab did not become ready on ${BASE_URL}" >&2
   exit 1
 fi
+variant="$(curl -fsS -m 2 "${BASE_URL}/ready" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("variant",""))')"
+echo "service ready (variant=${variant})"
 
 pre_events="$(docker compose exec -T db psql -U postgres -d lab_office -t -A -c "SELECT count(*) FROM remote_access_events;")"
 if ! [[ "$pre_events" =~ ^[0-9]+$ ]]; then
