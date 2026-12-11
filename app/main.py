@@ -129,6 +129,7 @@ def vpn_login(body: LoginIn):
             SELECT user_id, username, role, home_share, password_sha256, mfa_code,
                    account_status, failed_attempts, is_locked
             FROM lab_users WHERE username = %s
+            FOR UPDATE
             """,
             (body.username,),
         ).fetchone()

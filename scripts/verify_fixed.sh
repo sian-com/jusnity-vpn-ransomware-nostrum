@@ -37,6 +37,13 @@ if ! [[ "$start_max_id" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+init_lock_state="$(psql_root "SELECT string_agg(username || ':' || failed_attempts || ':' || is_locked, ',' ORDER BY username) FROM lab_users WHERE username IN ('lab_staff_yamada','lab_staff_sato','lab_admin_suzuki');")"
+init_backup_state="$(psql_root "SELECT count(*) || ':' || count(*) FILTER (WHERE content_sha256 = encode(sha256(convert_to(content, 'UTF8')), 'hex') AND content NOT LIKE 'LAB-ENCRYPTED::%') FROM lab_backups;")"
+if [[ "$init_lock_state" != "lab_admin_suzuki:0:false,lab_staff_sato:0:false,lab_staff_yamada:0:false" || "$init_backup_state" != "6:6" ]]; then
+  echo "ERROR: database is not in initial state (lock=${init_lock_state}, backups=${init_backup_state}). Run 'docker compose down -v && docker compose up -d --build' before re-running." >&2
+  exit 1
+fi
+
 # 共通の HTTP ヘルパー（Python の assert は使わず、明示的な分岐と sys.exit で判定する）
 cat > "$TMP_DIR/labhttp.py" <<'PY'
 import json, os, sys, urllib.error, urllib.request
