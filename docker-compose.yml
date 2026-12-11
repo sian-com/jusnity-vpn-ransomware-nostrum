@@ -1,4 +1,4 @@
-name: jusnity-lab-d217-main
+name: jusnity-lab-d217-solution
 
 services:
   db:
@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: demo_pg_root_pass_change_me
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab_office"]
       interval: 2s
@@ -22,11 +24,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # 設定不備：リモートアクセス入口（gateway）を通らない社内サーバー直通ポートがホスト側に開いている
-    ports:
-      - "127.0.0.1:${LAB_DIRECT_PORT:-24981}:8000"
+    # 層2：直通ポートは廃止。社内サーバーへはリモートアクセス入口（gateway）からだけ届く
+    expose:
+      - "8000"
+    networks:
+      - frontend
+      - backend
 
-  # リモートアクセス（VPN 相当）の入口。main では管理用の経路もそのまま中へ通す
+  # リモートアクセス（VPN 相当）の入口。管理用の経路は中へ通さない
   gateway:
     image: nginx:1.27-alpine
     volumes:
@@ -35,3 +40,11 @@ services:
       - app
     ports:
       - "127.0.0.1:${LAB_PORT:-24980}:8080"
+    networks:
+      - frontend
+
+networks:
+  frontend:
+  # 層2：DB は外へ出られない内部ネットワークだけに置く
+  backend:
+    internal: true

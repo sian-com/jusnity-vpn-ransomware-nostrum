@@ -1,7 +1,7 @@
 -- 教材用の架空データのみ。実在の組織・人物・製品とは関係ありません。
 
--- 設定不備：アプリ接続ロールがスーパーユーザーになっている（バックアップも記録も消せる）
-CREATE ROLE lab_app LOGIN SUPERUSER PASSWORD 'lab_app_demo_pass';
+-- 層3：アプリ接続ロールは非スーパーユーザー。権限は末尾で業務に要る最小限だけを与える
+CREATE ROLE lab_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'lab_app_demo_pass';
 
 -- リモートアクセス（VPN 相当）の利用者
 CREATE TABLE lab_users (
@@ -66,7 +66,7 @@ INSERT INTO lab_backups (backup_id, file_id, content, content_sha256)
 SELECT 9000 + file_id, file_id, content, encode(sha256(convert_to(content, 'UTF8')), 'hex')
 FROM lab_files;
 
--- 接続・操作の記録（main ではアプリから一切書き込まれない）
+-- 層4：接続・操作の記録（アプリは追記だけができる）
 CREATE TABLE remote_access_events (
     event_id     BIGSERIAL    PRIMARY KEY,
     occurred_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -75,3 +75,31 @@ CREATE TABLE remote_access_events (
     decision     VARCHAR(40)  NOT NULL,
     target_ref   VARCHAR(160) NOT NULL
 );
+
+-- 層3：最小権限。表の持ち主は postgres のまま（lab_app は DROP・ALTER・TRUNCATE できない）
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON DATABASE lab_office FROM PUBLIC;
+REVOKE TEMPORARY ON DATABASE lab_office FROM PUBLIC;
+GRANT CONNECT ON DATABASE lab_office TO lab_app;
+GRANT USAGE ON SCHEMA public TO lab_app;
+
+-- 利用者：照合のための参照と、失敗回数・ロックの更新だけ
+GRANT SELECT ON lab_users TO lab_app;
+GRANT UPDATE (failed_attempts, is_locked) ON lab_users TO lab_app;
+
+-- セッション：発行と照合だけ
+GRANT SELECT, INSERT ON vpn_sessions TO lab_app;
+GRANT USAGE ON SEQUENCE vpn_sessions_session_id_seq TO lab_app;
+
+-- ファイル：参照と内容の更新だけ（DELETE・TRUNCATE は不可）
+GRANT SELECT ON lab_files TO lab_app;
+GRANT UPDATE (content, updated_at) ON lab_files TO lab_app;
+
+-- バックアップ：参照だけ（INSERT・UPDATE・DELETE・TRUNCATE は不可。取得と復元は別の管理経路で行う）
+GRANT SELECT ON lab_backups TO lab_app;
+
+-- 記録：追記だけ（SELECT・UPDATE・DELETE・TRUNCATE は不可）
+GRANT INSERT ON remote_access_events TO lab_app;
+GRANT USAGE ON SEQUENCE remote_access_events_event_id_seq TO lab_app;
